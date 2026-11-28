@@ -13,6 +13,11 @@ const SOCIAL_DOMAINS = [
   "youtube.com"
 ];
 
+// Explicit subdomain/domain exceptions that override block rules
+const ALLOWED_DOMAINS = [
+  "music.youtube.com"
+];
+
 const NEWS_DOMAINS = [
   "ndtv.com",
   "ndtv.in",
@@ -160,7 +165,7 @@ async function updateBlockingRules() {
     const oldRuleIds = oldRules.map(r => r.id);
 
     // Build the new rules array using static extensionPath to avoid any Chrome validation errors
-    const newRules = domainsToBlock.map((domain, index) => {
+    const blockRules = domainsToBlock.map((domain, index) => {
       return {
         id: index + 1, // Rule IDs must be positive integers
         priority: 1,
@@ -177,13 +182,30 @@ async function updateBlockingRules() {
       };
     });
 
+    // Higher-priority allow rules for permitted exceptions (e.g., music.youtube.com)
+    const allowRules = ALLOWED_DOMAINS.map((domain, index) => {
+      return {
+        id: blockRules.length + index + 1,
+        priority: 2,
+        action: {
+          type: "allow"
+        },
+        condition: {
+          urlFilter: `||${domain}^`,
+          resourceTypes: ["main_frame"]
+        }
+      };
+    });
+
+    const newRules = [...blockRules, ...allowRules];
+
     // Apply the rules in atomic operation
     await chrome.declarativeNetRequest.updateDynamicRules({
       removeRuleIds: oldRuleIds,
       addRules: newRules
     });
     
-    console.log(`FocusGuard: Rules updated successfully. Blocking ${newRules.length} domains.`);
+    console.log(`FocusGuard: Rules updated successfully. Blocking ${blockRules.length} domains, allowing ${allowRules.length} exceptions.`);
   } catch (err) {
     console.error("FocusGuard Error: Failed to update dynamic rules.", err);
   } finally {
